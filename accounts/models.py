@@ -5,6 +5,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 import uuid
 from base.emails import send_account_activation_email
+from products.models import Coupon
 # Create your models here.
 
 class Profile(BaseModel):
@@ -26,3 +27,16 @@ def send_email_token(sender, instance, created, **kwargs):
     except Exception as e:
         print(f"Error sending email: {e}")
 
+class Cart(BaseModel):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='carts')
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True, blank=True)
+    is_paid = models.BooleanField(default=False)
+
+    def get_cart_total(self):
+        price = 1000
+        if self.coupon:
+            price -= self.coupon.discount_price
+        return price
+
+    def __str__(self):
+        return f"Cart of {self.user.username}"

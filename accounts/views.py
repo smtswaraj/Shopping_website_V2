@@ -3,7 +3,8 @@ from django.contrib import messages
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate, login, logout
 from django.http import HttpResponseRedirect, HttpResponse
-from .models import Profile
+from .models import Profile,Cart
+from products.models import Coupon
 
 # Create your views here.
 
@@ -64,3 +65,37 @@ def activate_email(request, email_token):
     except Exception as e:
         messages.warning(request, 'Invalid Email token.')
         return HttpResponse(f"Invalid Email token")
+    
+def cart(request):
+    context = {'cart': Cart.objects.get(is_paid = False, user = request.user)}
+    if request.method == 'POST':
+        # Handle cart logic here
+        coupon = request.POST.get('coupon')
+        coupon_obj = Coupon.objects.filter(coupon_code=coupon)
+        cart_obj = Cart.objects.get(user=request.user, is_paid=False)
+        
+        if not coupon_obj.exists():
+            messages.warning(request, 'Coupon not found.')
+            return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+        if cart_obj.coupon:
+            messages.warning(request, 'Coupon already exists.')
+            return HttpResponseRedirect(request.path_info)
+        if cart_obj.get_cart_total() < coupon_obj[0].minimum_amount:
+            messages.warning(request, f'Minimum amount is greater than {coupon_obj[0].minimum_amount}.')
+            return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+        if coupon_obj[0].is_expired:
+            messages.warning(request, 'Coupon is expired.')
+            return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+        cart_obj.coupon = coupon_obj[0]
+        coupon_obj[0].is_expired = True
+        cart_obj.save()
+        messages.success(request, 'Coupon applied')
+        return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+    return render(request, 'accounts/cart.html', context=context)
+
+def remove_coupon(request, cart_id):
+        cart = Cart.objects.get(id = cart_id)
+        cart.coupon = None
+        cart.save()
+        messages.success(request, 'Coupon removed')
+        return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
