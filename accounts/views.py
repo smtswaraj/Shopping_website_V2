@@ -5,6 +5,8 @@ from django.contrib.auth import authenticate, login, logout
 from django.http import HttpResponseRedirect, HttpResponse
 from .models import Profile,Cart
 from products.models import Coupon
+import razorpay
+from django.conf import settings
 
 # Create your views here.
 
@@ -67,7 +69,12 @@ def activate_email(request, email_token):
         return HttpResponse(f"Invalid Email token")
     
 def cart(request):
-    context = {'cart': Cart.objects.get(is_paid = False, user = request.user)}
+    context = {}
+    try:
+        context['cart'] = Cart.objects.get(is_paid=False, user=request.user)
+    except Cart.DoesNotExist:
+        context['cart'] = None
+
     if request.method == 'POST':
         # Handle cart logic here
         coupon = request.POST.get('coupon')
@@ -91,6 +98,17 @@ def cart(request):
         cart_obj.save()
         messages.success(request, 'Coupon applied')
         return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+    client = razorpay.Client(auth=(settings.KEY, settings.KEY_SECRET))
+    payment = client.order.create({
+        'amount': context['cart'].get_cart_total() * 100,  # Amount in paise
+        'currency': 'INR',
+        'payment_capture': '1',  # Auto capture
+    })
+    # print(payment, "------------------------------------")
+    context['cart'].razor_pay_order_id = payment['id']
+    context['cart'].save()
+    context['payment'] = payment
+    
     return render(request, 'accounts/cart.html', context=context)
 
 def remove_coupon(request, cart_id):
@@ -99,3 +117,10 @@ def remove_coupon(request, cart_id):
         cart.save()
         messages.success(request, 'Coupon removed')
         return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+
+def success(request):
+    order_id = request.GET.get('razorpay_order_id')
+    cart = Cart.objects.get(razor_pay_order_id=order_id, is_paid=False)
+    cart.is_paid = True
+    cart.save()
+    return HttpResponse("Payment successful")

@@ -135,6 +135,9 @@ STATIC_URL = '/static/'
 #     os.path.join(BASE_DIR , "public/static")
 # }
 
+KEY = 'rzp_test_R5JPtx76LsV1jX'
+KEY_SECRET = 'cdIYE77u20GC0R0FpZBAhK70'
+
 MEDIA_ROOT =  os.path.join(BASE_DIR, 'public/static')
 MEDIA_URL = '/media/'
 
